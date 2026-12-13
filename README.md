@@ -4,17 +4,23 @@ An Android companion for Clash of Clans that helps players review screenshots, i
 
 ## Product direction
 - Android-first: Kotlin + Jetpack Compose.
-- Supports TH1–TH19 through data-driven profiles.
+- Universal Town Hall support: TH1–TH19.
 - Screenshot import from the device gallery.
-- Manual Town Hall override in the first MVP. Automatic detection will be added only after a model is trained and evaluated.
-- Planned modules: loot OCR, base recognition, defensive risk assessment, and attack suggestions.
+- Town Hall mode selector: Automatic (default) or Manual override.
+- Manual override supports every level from TH1 through TH19.
+- Automatic detection UI is scaffolded, but the computer-vision model is not integrated yet. The app clearly reports this instead of guessing a Town Hall level.
+- Planned modules: evaluated on-device TH detector, loot OCR, base recognition, defensive risk assessment, and attack suggestions.
 - Local-first storage; Room will be introduced with analysis history.
 
 ## Fair-play boundary
 This is an analysis companion, not a gameplay bot. It will not automate opponent searching, tapping, troop deployment, attack execution, or farming loops in the live game. Players remain in control of gameplay. Respect Supercell's terms and Fair Play policy.
 
 ## Current MVP
-The first milestone establishes the Android app, screenshot selection, a TH1–TH19 selector, and an honest analysis placeholder. No AI model is bundled yet. Automatic Town Hall detection and base analysis are not available yet.
+- Android app foundation and screenshot picker with selected-image preview.
+- Automatic / Manual Town Hall mode selection.
+- Manual TH1–TH19 override.
+- Honest automatic-detection placeholder; no model is bundled and no automatic result is fabricated.
+- Detailed image analysis is not yet connected.
 
 ## Build
 Open the repository in Android Studio, allow Gradle sync, and run the app configuration on an Android device or emulator.
@@ -24,7 +30,7 @@ Open the repository in Android Studio, allow Gradle sync, and run the app config
 
 ## Roadmap
 1. App foundation and screenshot import.
-2. Image preprocessing and manual TH selection.
-3. Dataset specification and evaluated TH detector.
+2. Automatic/manual detection mode and manual TH1–TH19 selection.
+3. Dataset specification and evaluated TH detector integrated on-device.
 4. OCR and base-layout recognition.
 5. Strategy recommendations and local analysis history.
