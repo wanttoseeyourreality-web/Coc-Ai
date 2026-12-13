@@ -13,10 +13,7 @@ data class RecognizedLoot(
     val sourceLines: List<String> = emptyList()
 )
 
-/**
- * On-device OCR adapter. Parsing is intentionally conservative: values are returned
- * only when a resource label and a nearby number appear in the same OCR line.
- */
+/** On-device OCR adapter. OCR output is parsed separately for easy unit testing. */
 class LootTextRecognizer {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -50,35 +47,65 @@ class LootTextRecognizer {
 }
 
 object LootValueParser {
-    private val numberPattern = Regex("[0-9][0-9, .]*")
+    private val numberPattern = Regex("""\d[\d,.\s]*\s*[KMB]?""", RegexOption.IGNORE_CASE)
+    private val numberOnlyPattern = Regex("""^\s*\d[\d,.\s]*\s*[KMB]?\s*$""", RegexOption.IGNORE_CASE)
 
     fun parse(lines: List<String>): RecognizedLoot {
         var gold: Long? = null
         var elixir: Long? = null
         var darkElixir: Long? = null
 
-        lines.forEach { line ->
-            val normalized = line.lowercase()
-            val value = numberPattern.find(line)?.value
-                ?.replace(",", "")
-                ?.replace(" ", "")
-                ?.replace(".", "")
-                ?.toLongOrNull()
+        lines.forEachIndexed { index, line ->
+            val resource = resourceIn(line) ?: return@forEachIndexed
+            val sameLineValue = numberPattern.find(line.substringAfterResource(resource, line))
+                ?.value
+            val nextLineValue = if (sameLineValue == null) lines.getOrNull(index + 1)
+                ?.takeIf { numberOnlyPattern.matches(it) } else null
+            val value = (sameLineValue ?: nextLineValue)?.let(::parseNumber) ?: return@forEachIndexed
 
-            if (value != null) {
-                when {
-                    "dark elixir" in normalized || "darkelixir" in normalized -> darkElixir = value
-                    "elixir" in normalized -> elixir = value
-                    "gold" in normalized -> gold = value
-                }
+            when (resource) {
+                Resource.GOLD -> gold = value
+                Resource.ELIXIR -> elixir = value
+                Resource.DARK_ELIXIR -> darkElixir = value
             }
         }
 
-        return RecognizedLoot(
-            gold = gold,
-            elixir = elixir,
-            darkElixir = darkElixir,
-            sourceLines = lines
-        )
+        return RecognizedLoot(gold, elixir, darkElixir, lines)
     }
+
+    private fun resourceIn(line: String): Resource? {
+        val normalized = line.lowercase().replace(Regex("\\s+"), " ")
+        return when {
+            "dark elixir" in normalized || "darkelixir" in normalized -> Resource.DARK_ELIXIR
+            Regex("""\belixir\b""").containsMatchIn(normalized) -> Resource.ELIXIR
+            Regex("""\bgold\b""").containsMatchIn(normalized) -> Resource.GOLD
+            else -> null
+        }
+    }
+
+    private fun String.substringAfterResource(resource: Resource, fallback: String): String {
+        val label = when (resource) {
+            Resource.GOLD -> Regex("""gold""", RegexOption.IGNORE_CASE)
+            Resource.ELIXIR -> Regex("""elixir""", RegexOption.IGNORE_CASE)
+            Resource.DARK_ELIXIR -> Regex("""dark\\s*elixir""", RegexOption.IGNORE_CASE)
+        }
+        val match = label.find(this) ?: return fallback
+        return this.substring(match.range.last + 1)
+    }
+
+    private fun parseNumber(raw: String): Long? {
+        val cleaned = raw.trim().replace(",", "").replace(" ", "").uppercase()
+        val suffix = cleaned.lastOrNull()?.takeIf { it in "KMB" }
+        val numeric = if (suffix == null) cleaned else cleaned.dropLast(1)
+        val amount = numeric.toDoubleOrNull() ?: return null
+        val multiplier = when (suffix) {
+            'K' -> 1_000.0
+            'M' -> 1_000_000.0
+            'B' -> 1_000_000_000.0
+            else -> 1.0
+        }
+        return (amount * multiplier).toLong().takeIf { it >= 0L }
+    }
+
+    private enum class Resource { GOLD, ELIXIR, DARK_ELIXIR }
 }
