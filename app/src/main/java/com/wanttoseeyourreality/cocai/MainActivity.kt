@@ -18,9 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.wanttoseeyourreality.cocai.vision.LootTextRecognizer
+import com.wanttoseeyourreality.cocai.vision.RecognizedLoot
 
 private enum class DetectionMode { AUTOMATIC, MANUAL }
 
@@ -40,16 +43,29 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CompanionHome() {
+    val context = LocalContext.current
     var screenshotUri by remember { mutableStateOf<Uri?>(null) }
     var townHallLevel by remember { mutableIntStateOf(19) }
     var detectionMode by remember { mutableStateOf(DetectionMode.AUTOMATIC) }
-    var reviewRequested by remember { mutableStateOf(false) }
+    var analysisRequested by remember { mutableStateOf(false) }
+    var ocrRunning by remember { mutableStateOf(false) }
+    var ocrError by remember { mutableStateOf<String?>(null) }
+    var lootResult by remember { mutableStateOf<RecognizedLoot?>(null) }
+    var ocrLines by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val lootRecognizer = remember { LootTextRecognizer() }
+    DisposableEffect(lootRecognizer) {
+        onDispose { lootRecognizer.close() }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         screenshotUri = uri
-        reviewRequested = false
+        analysisRequested = false
+        lootResult = null
+        ocrLines = emptyList()
+        ocrError = null
     }
 
     Column(
@@ -63,7 +79,7 @@ private fun CompanionHome() {
             Column(Modifier.padding(start = 12.dp)) {
                 Text("CoC AI Companion", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold)
-                Text("Universal Town Hall 1–19 assistant",
+                Text("Screenshot-based strategy assistant",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -106,13 +122,13 @@ private fun CompanionHome() {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("2. Town Hall detection", fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = detectionMode == DetectionMode.AUTOMATIC,
                         onClick = {
                             detectionMode = DetectionMode.AUTOMATIC
-                            reviewRequested = false
+                            analysisRequested = false
                         },
                         label = { Text("Automatic") }
                     )
@@ -120,68 +136,118 @@ private fun CompanionHome() {
                         selected = detectionMode == DetectionMode.MANUAL,
                         onClick = {
                             detectionMode = DetectionMode.MANUAL
-                            reviewRequested = false
+                            analysisRequested = false
                         },
                         label = { Text("Manual override") }
                     )
                 }
-
                 if (detectionMode == DetectionMode.MANUAL) {
                     Spacer(Modifier.height(8.dp))
                     TownHallSelector(townHallLevel) {
                         townHallLevel = it
-                        reviewRequested = false
+                        analysisRequested = false
                     }
-                    Text(
-                        "Choose any level from TH1 to TH19.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
                 } else {
                     Text(
-                        "Automatic mode is selected. The screenshot detector model is not integrated yet; " +
-                            "until it is available, use Manual override to set the correct Town Hall.",
+                        "Automatic mode is selected. The TH1–TH19 model is not installed yet; " +
+                            "the app will ask for manual selection rather than guessing.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             }
         }
 
         Button(
-            onClick = { reviewRequested = true },
+            onClick = { analysisRequested = true },
             enabled = screenshotUri != null,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Review screenshot") }
 
-        if (reviewRequested) {
+        if (analysisRequested) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(
-                        if (detectionMode == DetectionMode.AUTOMATIC)
-                            "Automatic detection is not connected"
-                        else "Screenshot ready for review",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(if (detectionMode == DetectionMode.AUTOMATIC) "Automatic detection unavailable" else "Town Hall $townHallLevel selected", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
+                    Text(if (detectionMode == DetectionMode.AUTOMATIC) "No trained TH1–TH19 model is bundled yet. Switch to Manual override to choose a level. No result has been guessed." else "Manual Town Hall selection: TH$townHallLevel.")
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("3. Read available loot", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "On-device text recognition reads visible resource labels and numbers. " +
+                        "Check the result before relying on it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+                OutlinedButton(
+                    onClick = {
+                        val selectedImage = screenshotUri ?: return@OutlinedButton
+                        ocrRunning = true
+                        ocrError = null
+                        lootResult = null
+                        lootRecognizer.recognize(context, selectedImage) { result ->
+                            ocrRunning = false
+                            result.onSuccess {
+                                lootResult = it
+                                ocrLines = it.sourceLines
+                            }.onFailure {
+                                ocrError = it.localizedMessage ?: "Could not read this image."
+                            }
+                        }
+                    },
+                    enabled = screenshotUri != null && !ocrRunning,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (ocrRunning) "Reading screenshot…" else "Read loot from screenshot")
+                }
+
+                lootResult?.let { loot ->
+                    Spacer(Modifier.height(10.dp))
+                    LootValueRow("Gold", loot.gold)
+                    LootValueRow("Elixir", loot.elixir)
+                    LootValueRow("Dark Elixir", loot.darkElixir)
                     Text(
-                        if (detectionMode == DetectionMode.AUTOMATIC)
-                            "Your image was selected successfully, but no TH level has been guessed. " +
-                                "Switch to Manual override and select TH1–TH19. We will connect a validated " +
-                                "on-device detector before enabling automatic results."
-                        else
-                            "Screenshot selected. Manual Town Hall: TH$townHallLevel. " +
-                                "Detailed building recognition and base assessment are the next AI milestone."
+                        "OCR is a first-pass reader. Values may be missing or incorrect.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
+                    if (ocrLines.isNotEmpty()) {
+                        Text(
+                            "Recognized text: " + ocrLines.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+                ocrError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
 
         Spacer(Modifier.weight(1f))
-        Text("Local-first • Player-controlled • No automated gameplay",
+        Text("Manual-in-control companion • No automated gameplay",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LootValueRow(label: String, value: Long?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label)
+        Text(value?.toString() ?: "Not detected", fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -197,7 +263,6 @@ private fun TownHallSelector(selectedLevel: Int, onLevelSelected: (Int) -> Unit)
             value = "Town Hall $selectedLevel",
             onValueChange = {},
             readOnly = true,
-            label = { Text("Manual Town Hall selection") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier.menuAnchor().fillMaxWidth()
         )
