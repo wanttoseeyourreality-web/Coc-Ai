@@ -22,23 +22,36 @@ class LootTextRecognizer {
         imageUri: Uri,
         onComplete: (Result<RecognizedLoot>) -> Unit
     ) {
-        val input = try {
-            InputImage.fromFilePath(context, imageUri)
+        val bitmap = try {
+            ImagePreprocessor.decodeForAnalysis(context, imageUri, maxDimension = 1920)
         } catch (error: Exception) {
             onComplete(Result.failure(error))
             return
         }
 
-        recognizer.process(input)
-            .addOnSuccessListener { visionText ->
-                val lines = visionText.textBlocks.flatMap { block ->
-                    block.lines.map { it.text }
+        val input = InputImage.fromBitmap(bitmap, 0)
+        try {
+            recognizer.process(input)
+                .addOnCompleteListener { task ->
+                    try {
+                        if (task.isSuccessful) {
+                            val lines = task.result.textBlocks.flatMap { block ->
+                                block.lines.map { it.text }
+                            }
+                            onComplete(Result.success(LootValueParser.parse(lines)))
+                        } else {
+                            onComplete(Result.failure(
+                                task.exception ?: IllegalStateException("Text recognition failed")
+                            ))
+                        }
+                    } finally {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                    }
                 }
-                onComplete(Result.success(LootValueParser.parse(lines)))
-            }
-            .addOnFailureListener { error ->
-                onComplete(Result.failure(error))
-            }
+        } catch (error: Exception) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            onComplete(Result.failure(error))
+        }
     }
 
     fun close() {
