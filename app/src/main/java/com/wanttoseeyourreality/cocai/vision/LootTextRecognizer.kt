@@ -29,8 +29,8 @@ class LootTextRecognizer {
             return
         }
 
-        val input = InputImage.fromBitmap(bitmap, 0)
         try {
+            val input = InputImage.fromBitmap(bitmap, 0)
             recognizer.process(input)
                 .addOnCompleteListener { task ->
                     try {
