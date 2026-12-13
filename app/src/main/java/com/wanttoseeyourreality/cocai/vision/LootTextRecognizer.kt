@@ -87,7 +87,7 @@ object LootValueParser {
         val label = when (resource) {
             Resource.GOLD -> Regex("""gold""", RegexOption.IGNORE_CASE)
             Resource.ELIXIR -> Regex("""elixir""", RegexOption.IGNORE_CASE)
-            Resource.DARK_ELIXIR -> Regex("""dark\\s*elixir""", RegexOption.IGNORE_CASE)
+            Resource.DARK_ELIXIR -> Regex("""dark\s*elixir""", RegexOption.IGNORE_CASE)
         }
         val match = label.find(this) ?: return fallback
         return this.substring(match.range.last + 1)
