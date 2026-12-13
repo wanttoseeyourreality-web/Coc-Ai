@@ -18,9 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.wanttoseeyourreality.cocai.vision.LootTextRecognizer
+import com.wanttoseeyourreality.cocai.vision.RecognizedLoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,15 +41,28 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CompanionHome() {
+    val context = LocalContext.current
     var screenshotUri by remember { mutableStateOf<Uri?>(null) }
     var townHallLevel by remember { mutableIntStateOf(19) }
     var analysisRequested by remember { mutableStateOf(false) }
+    var ocrRunning by remember { mutableStateOf(false) }
+    var ocrError by remember { mutableStateOf<String?>(null) }
+    var lootResult by remember { mutableStateOf<RecognizedLoot?>(null) }
+    var ocrLines by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val lootRecognizer = remember { LootTextRecognizer() }
+    DisposableEffect(lootRecognizer) {
+        onDispose { lootRecognizer.close() }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         screenshotUri = uri
         analysisRequested = false
+        lootResult = null
+        ocrLines = emptyList()
+        ocrError = null
     }
 
     Column(
@@ -126,13 +142,67 @@ private fun CompanionHome() {
         if (analysisRequested) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Analysis engine not connected yet", fontWeight = FontWeight.Bold)
+                    Text("Town Hall $townHallLevel selected", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
+                    Text("The Town Hall detection model is not installed yet. The selected level is manual.")
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("3. Read available loot", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "On-device text recognition reads visible resource labels and numbers. " +
+                        "Check the result before relying on it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+                OutlinedButton(
+                    onClick = {
+                        val selectedImage = screenshotUri ?: return@OutlinedButton
+                        ocrRunning = true
+                        ocrError = null
+                        lootResult = null
+                        lootRecognizer.recognize(context, selectedImage) { result ->
+                            ocrRunning = false
+                            result.onSuccess {
+                                lootResult = it
+                                ocrLines = it.sourceLines
+                            }.onFailure {
+                                ocrError = it.localizedMessage ?: "Could not read this image."
+                            }
+                        }
+                    },
+                    enabled = screenshotUri != null && !ocrRunning,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (ocrRunning) "Reading screenshot…" else "Read loot from screenshot")
+                }
+
+                lootResult?.let { loot ->
+                    Spacer(Modifier.height(10.dp))
+                    LootValueRow("Gold", loot.gold)
+                    LootValueRow("Elixir", loot.elixir)
+                    LootValueRow("Dark Elixir", loot.darkElixir)
                     Text(
-                        "Screenshot selected and TH$townHallLevel set. Computer vision, " +
-                            "loot recognition, and base assessment will be added after " +
-                            "the models are trained and evaluated."
+                        "OCR is a first-pass reader. Values may be missing or incorrect.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
+                    if (ocrLines.isNotEmpty()) {
+                        Text(
+                            "Recognized text: " + ocrLines.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+                ocrError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -141,6 +211,17 @@ private fun CompanionHome() {
         Text("Manual-in-control companion • No automated gameplay",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LootValueRow(label: String, value: Long?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label)
+        Text(value?.toString() ?: "Not detected", fontWeight = FontWeight.SemiBold)
     }
 }
 
