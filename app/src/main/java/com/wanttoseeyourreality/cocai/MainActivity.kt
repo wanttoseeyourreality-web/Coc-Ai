@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.wanttoseeyourreality.cocai.vision.LootTextRecognizer
 import com.wanttoseeyourreality.cocai.vision.RecognizedLoot
+import com.wanttoseeyourreality.cocai.strategy.DeploymentGuideOverlay
+import com.wanttoseeyourreality.cocai.strategy.EntrySide
 
 private enum class DetectionMode { AUTOMATIC, MANUAL }
 
@@ -46,6 +48,7 @@ private fun CompanionHome() {
     val context = LocalContext.current
     var screenshotUri by remember { mutableStateOf<Uri?>(null) }
     var townHallLevel by remember { mutableIntStateOf(19) }
+    var entrySide by remember { mutableStateOf(EntrySide.SOUTH) }
     var detectionMode by remember { mutableStateOf(DetectionMode.AUTOMATIC) }
     var analysisRequested by remember { mutableStateOf(false) }
     var ocrRunning by remember { mutableStateOf(false) }
@@ -171,6 +174,46 @@ private fun CompanionHome() {
                     Text(if (detectionMode == DetectionMode.AUTOMATIC) "Automatic detection unavailable" else "Town Hall $townHallLevel selected", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(if (detectionMode == DetectionMode.AUTOMATIC) "No trained TH1–TH19 model is bundled yet. Switch to Manual override to choose a level. No result has been guessed." else "Manual Town Hall selection: TH$townHallLevel.")
+                }
+            }
+        }
+
+
+        if (analysisRequested && screenshotUri != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("4. Deployment guide", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Choose the side you plan to enter from. Numbered markers show a generic " +
+                            "entry, funnel, main-force and spell-review sequence.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EntrySide.values().forEach { side ->
+                            FilterChip(
+                                selected = entrySide == side,
+                                onClick = { entrySide = side },
+                                label = { Text(side.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    DeploymentGuideOverlay(
+                        imageUri = screenshotUri!!,
+                        entrySide = entrySide
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("1 Entry point  •  2–3 Funnel points  •  4 Main force  •  5 Spell review",
+                        style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "Important: these are generic edge-based guide markers, not AI-detected " +
+                            "weak spots. Check the actual defenses, traps and pathing before using them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
         }
