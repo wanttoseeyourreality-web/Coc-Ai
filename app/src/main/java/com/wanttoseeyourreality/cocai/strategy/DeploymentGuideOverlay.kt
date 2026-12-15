@@ -1,5 +1,6 @@
 package com.wanttoseeyourreality.cocai.strategy
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,19 +18,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.compose.rememberAsyncImagePainter
-import android.net.Uri
 
 enum class EntrySide { NORTH, EAST, SOUTH, WEST }
 
 private data class GuideMarker(
     val number: Int,
-    val label: String,
     val x: Float,
     val y: Float
 )
@@ -55,9 +52,9 @@ fun DeploymentGuideOverlay(
     ) {
         val sourceWidth = intrinsic.width.takeIf { it.isFinite() && it > 0f } ?: 16f
         val sourceHeight = intrinsic.height.takeIf { it.isFinite() && it > 0f } ?: 9f
-        val scale = minOf(maxWidth / sourceWidth, maxHeight / sourceHeight)
-        val imageWidth = sourceWidth * scale
-        val imageHeight = sourceHeight * scale
+        val scale = minOf(maxWidth.value / sourceWidth, maxHeight.value / sourceHeight)
+        val imageWidth = (sourceWidth * scale).dp
+        val imageHeight = (sourceHeight * scale).dp
 
         Box(
             modifier = Modifier.size(imageWidth, imageHeight),
@@ -72,7 +69,6 @@ fun DeploymentGuideOverlay(
             markers.forEach { marker ->
                 GuidePin(
                     number = marker.number,
-                    label = marker.label,
                     modifier = Modifier.offset(
                         x = imageWidth * marker.x - 18.dp,
                         y = imageHeight * marker.y - 18.dp
@@ -84,7 +80,7 @@ fun DeploymentGuideOverlay(
 }
 
 @Composable
-private fun GuidePin(number: Int, label: String, modifier: Modifier = Modifier) {
+private fun GuidePin(number: Int, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.shadow(4.dp, CircleShape),
         shape = CircleShape,
@@ -101,31 +97,31 @@ private fun GuidePin(number: Int, label: String, modifier: Modifier = Modifier) 
 
 private fun markersFor(side: EntrySide): List<GuideMarker> = when (side) {
     EntrySide.NORTH -> listOf(
-        GuideMarker(1, "Entry", .50f, .08f),
-        GuideMarker(2, "Funnel", .25f, .13f),
-        GuideMarker(3, "Funnel", .75f, .13f),
-        GuideMarker(4, "Main force", .50f, .20f),
-        GuideMarker(5, "Spell review", .50f, .38f)
+        GuideMarker(1, .50f, .08f),
+        GuideMarker(2, .25f, .13f),
+        GuideMarker(3, .75f, .13f),
+        GuideMarker(4, .50f, .20f),
+        GuideMarker(5, .50f, .38f)
     )
     EntrySide.EAST -> listOf(
-        GuideMarker(1, "Entry", .92f, .50f),
-        GuideMarker(2, "Funnel", .87f, .25f),
-        GuideMarker(3, "Funnel", .87f, .75f),
-        GuideMarker(4, "Main force", .80f, .50f),
-        GuideMarker(5, "Spell review", .62f, .50f)
+        GuideMarker(1, .92f, .50f),
+        GuideMarker(2, .87f, .25f),
+        GuideMarker(3, .87f, .75f),
+        GuideMarker(4, .80f, .50f),
+        GuideMarker(5, .62f, .50f)
     )
     EntrySide.SOUTH -> listOf(
-        GuideMarker(1, "Entry", .50f, .92f),
-        GuideMarker(2, "Funnel", .25f, .87f),
-        GuideMarker(3, "Funnel", .75f, .87f),
-        GuideMarker(4, "Main force", .50f, .80f),
-        GuideMarker(5, "Spell review", .50f, .62f)
+        GuideMarker(1, .50f, .92f),
+        GuideMarker(2, .25f, .87f),
+        GuideMarker(3, .75f, .87f),
+        GuideMarker(4, .50f, .80f),
+        GuideMarker(5, .50f, .62f)
     )
     EntrySide.WEST -> listOf(
-        GuideMarker(1, "Entry", .08f, .50f),
-        GuideMarker(2, "Funnel", .13f, .25f),
-        GuideMarker(3, "Funnel", .13f, .75f),
-        GuideMarker(4, "Main force", .20f, .50f),
-        GuideMarker(5, "Spell review", .38f, .50f)
+        GuideMarker(1, .08f, .50f),
+        GuideMarker(2, .13f, .25f),
+        GuideMarker(3, .13f, .75f),
+        GuideMarker(4, .20f, .50f),
+        GuideMarker(5, .38f, .50f)
     )
 }
